@@ -1,0 +1,112 @@
+# KPIs & Checks/Guardrails shown for Digital and CRM — reference for slides
+
+## Context
+This is a research answer, not a code change — pulled straight from the live
+dataset (`frontend/src/data/decisionExperiments.json`) and the derivation logic
+in `frontend/src/lib/decision.ts` (`toPlan`, `toLaunch`), so it matches exactly
+what the Experiment Design and Experiment Health screens render today for the
+Digital and CRM teams. No files were modified.
+
+## Digital — primary KPIs in use (14 experiments)
+| KPI | Example test |
+| --- | --- |
+| CVR (conversion rate) | Sticky add-to-basket bar (PDP), simplified checkout, delivery promise messaging |
+| CTR (click-through rate) | Homepage hero rotation, partner offer banner |
+| Activation rate | Single-screen app onboarding |
+| Upgrade rate | Push nudge for abandoned in-app upgrade |
+| Checkout entry rate | Express basket drawer |
+| Margin per order | Bundle discount vs flat % off |
+| Mid-tier mix | Anchor pricing on mid tariff |
+| Repeat purchase rate | Post-purchase order-tracking journey |
+| Journey completion | Shortened switching journey |
+| Rail click-through | Model-ranked homepage recommendations |
+| Engaged sessions | Location-based hero content |
+
+## CRM — primary KPIs in use (6 experiments)
+| KPI | Example test |
+| --- | --- |
+| Click rate | Send-time optimisation, winback journey |
+| Conversion | Three-email nurture vs single digest |
+| Reactivation rate | Points multiplier weekend (loyalty) |
+| Weekly active members | Streak mechanic, rewards hub |
+| Self-serve resolution | Assistant-first triage, help centre |
+| Abandon rate | Callback offer instead of queue wait (IVR) |
+
+## Guardrails
+Guardrails are metric-driven, not a fixed list — `toPlan()` derives them from
+each experiment's own metric set (baseline/variant reading, p-value, etc.),
+capped at three per test, with the same list re-surfaced on the Launch/Health
+screen as pass/warn cards ("within the agreed threshold").
+
+CRM email/lifecycle tests are the one place explicit guardrail metrics are
+seeded directly in the data (not just derived):
+- **Unsubscribe rate (guardrail)** — winback send-time test, onboarding nurture test
+- **Complaint rate** — onboarding nurture test
+
+Digital tests don't carry a named guardrail metric in the seed data — their
+guardrail slot is filled by the baseline/variant reading and p-value for that
+KPI instead.
+
+## Checks — Experiment Design stage (Plan), same 5 for every domain
+1. **Sample size sufficient for MDE** — pass/warn depending on required sample size
+2. **Primary KPI instrumented** — confirms the KPI event is tracked in analytics
+3. **Guardrails defined** — degradation thresholds agreed with the owning team
+4. **Duration fits the reporting cycle** — warns if the planned run exceeds 8 weeks
+5. **Overlapping test on this surface** — flags audience/interaction risk with concurrent tests
+
+## Checks — Experiment Health stage (Launch), same set for every domain
+1. **Sample ratio mismatch (SRM)** — pass/fail, shows actual control/variant split vs the planned allocation
+2. **Tag and event audit** — pass/warn, rolls up into a 0–100 tag-audit score
+3. **Variant rendering** — pass, no layout/console errors in monitored sessions
+4. **Volume against plan** — pass/warn, accrued vs required sample size at the current week
+
+**Tag audit sub-checks** (feed the score above):
+1. Experiment group variable populated
+2. Exposure event fires once per assignment
+3. `[Primary KPI]` conversion event fires
+4. Guardrail events instrumented
+5. Revenue attribute present on order events
+
+## Sources
+- `frontend/src/data/decisionExperiments.json` — per-experiment `primaryKpi` and `metrics`
+- `frontend/src/lib/decision.ts` — `toPlan()` (design checks + guardrail derivation), `toLaunch()` (health checks + tag audit)
+
+---
+
+# 1) The Experimentation Journey — 4 stages every test walks through
+
+One test moves through these in order (`STAGES` in `decision.ts`); the same
+four steps are what a team's landing screen shows, tab by tab.
+
+| # | Stage | Screen name | What happens |
+|---|---|---|---|
+| 1 | **Idea** | Idea Studio | Explore opportunities: 3 AI-generated idea cards (regenerate for a new trio), a backlog, and a "Submit a new idea" form (title, surface, hypothesis, Impact/Effort). Any card promotes straight into Experiment Design. |
+| 2 | **Plan** | Experiment Design | Specify and size the test: hypothesis, ICE prioritisation (Impact/Confidence/Ease → score → tier), sample size, MDE, audience/split, duration, guardrails, and a 5-point design-readiness checklist. Nothing is live yet. |
+| 3 | **Launch** | Experiment Health | Monitor a live (or about-to-go-live) test: SRM check, tag/tracking health, power (accrued vs required sample), guardrail breaches, redirect/config sanity. Results aren't final. |
+| 4 | **Result** | Decision Hub | The test has run; a decision is owed: verdict (Scale / Continue / Iterate / Stop), rationale, metrics, trajectory, matched historical precedent, cost/benefit and an evidence trail. |
+
+Cutting across all four: the **Repository** page lists every experiment from
+every team in one table (action, effect, confidence, time to 95%, expected
+value), and each test also has a standalone **Report** page (payoff chart,
+evidence trail, its own grounded chat, export to PDF/Markdown).
+
+---
+
+# 2) Experimentation Agent Assistance Across the Lifecycle
+
+One assistant, one persona per team (Digital / CRM / Media), with a different
+brief depending which of the 4 stages the user is looking at — so the same
+chatbot behaves like 4 specialised agents did in the previous build.
+
+| Stage | Agent's job | What it leads with |
+|---|---|---|
+| **Idea** | Shape ideas & size opportunity | Turns a vague idea into a testable hypothesis ("If we `<change>` on `<surface>`, then `<KPI>` will `<move>`, because `<evidence>`"); estimates impact from reach × KPI weight × source confidence; checks the repository for precedent first; always closes on which idea to promote next. |
+| **Plan** | Prioritisation & design rigour | Explains the ICE score by its 3 parts, not as one number; flags if the required sample isn't reachable in a sensible window; reads the design checklist and names the failing check; insists guardrails are agreed before launch, not after. |
+| **Launch** | Data quality & trust | Fixed priority order: (1) SRM first — stop everything else if the split is off, (2) tag/tracking health, (3) power — refuses to call a result while underpowered, (4) guardrail breaches. Explicitly guards against "peeking" on an early good-looking read. |
+| **Result** | Verdict & reasoning | Explains the recorded verdict (Scale/Continue/Iterate/Stop) using effect, confidence + weeks remaining, historical alignment and cost/benefit; only overrides the verdict if data plainly contradicts it; closes with the action, its cost, and the downside if the effect halves. |
+
+**Also true at every stage:**
+- Team identity is baked in — e.g. CRM's persona treats unsubscribe/complaint/deliverability as guardrails and prefers a longer read; Digital's treats page performance/accessibility as guardrails and watches for surface overlap.
+- The assistant also answers questions about the tool itself (how stages work, what a term means), not just about test data.
+- Every answer is grounded only in the on-screen JSON — never an invented number — and always says whether it answered via Claude or a local fallback.
+- Three chat surfaces run this same pattern: the Idea Studio popup, the assistant bubble on every screen, and the Report page's own chat.
